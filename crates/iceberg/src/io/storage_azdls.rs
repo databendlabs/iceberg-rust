@@ -54,6 +54,14 @@ pub const ADLS_CLIENT_SECRET: &str = "adls.client-secret";
 /// - default value: `https://login.microsoftonline.com`
 pub const ADLS_AUTHORITY_HOST: &str = "adls.authority-host";
 
+/// The endpoint of the storage account, e.g.
+/// `https://myaccount.dfs.core.windows.net`.
+///
+/// When set, every path is served from this endpoint instead of the endpoint
+/// derived from the path, and paths must use the same http scheme and
+/// endpoint suffix.
+pub const ADLS_ENDPOINT: &str = "adls.endpoint";
+
 /// Parses adls.* prefixed configuration properties.
 pub(crate) fn azdls_config_parse(mut properties: HashMap<String, String>) -> Result<AzdlsConfig> {
     let mut config = AzdlsConfig::default();
@@ -91,6 +99,10 @@ pub(crate) fn azdls_config_parse(mut properties: HashMap<String, String>) -> Res
 
     if let Some(authority_host) = properties.remove(ADLS_AUTHORITY_HOST) {
         config.authority_host = Some(authority_host);
+    }
+
+    if let Some(endpoint) = properties.remove(ADLS_ENDPOINT) {
+        config.endpoint = Some(endpoint);
     }
 
     Ok(config)
@@ -391,6 +403,23 @@ mod tests {
                     ..Default::default()
                 }),
             ),
+            (
+                "account name, SAS token and endpoint",
+                HashMap::from([
+                    (super::ADLS_ACCOUNT_NAME.to_string(), "test".to_string()),
+                    (super::ADLS_SAS_TOKEN.to_string(), "token".to_string()),
+                    (
+                        super::ADLS_ENDPOINT.to_string(),
+                        "https://test.dfs.core.windows.net".to_string(),
+                    ),
+                ]),
+                Some(AzdlsConfig {
+                    account_name: Some("test".to_string()),
+                    sas_token: Some("token".to_string()),
+                    endpoint: Some("https://test.dfs.core.windows.net".to_string()),
+                    ..Default::default()
+                }),
+            ),
         ];
 
         for (name, properties, expected) in test_cases {
@@ -505,6 +534,31 @@ mod tests {
                     assert!(result.is_err(), "Test case {name} expected error.");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn test_file_io_with_configured_endpoint() {
+        let file_io = crate::io::FileIOBuilder::new("abfss")
+            .with_prop(super::ADLS_SAS_TOKEN, "token")
+            .with_prop(
+                super::ADLS_ENDPOINT,
+                "https://myaccount.dfs.core.windows.net",
+            )
+            .build()
+            .unwrap();
+
+        // Paths with the configured endpoint suffix are served from the
+        // configured endpoint.
+        file_io
+            .new_input("abfss://myfs@myaccount.dfs.core.windows.net/path/to/file.parquet")
+            .unwrap();
+
+        for path in [
+            "abfss://myfs@myaccount.dfs.example.com/path/to/file.parquet",
+            "abfs://myfs@myaccount.dfs.core.windows.net/path/to/file.parquet",
+        ] {
+            assert!(file_io.new_input(path).is_err(), "{path}");
         }
     }
 
