@@ -16,15 +16,16 @@
 # under the License.
 
 
-from datetime import date, datetime
 import uuid
+from datetime import date, datetime
+from pathlib import Path
+
+import datafusion
+import pyarrow as pa
 import pytest
-from pyiceberg_core.datafusion import IcebergDataFusionTable
 from datafusion import SessionContext
 from pyiceberg.catalog import Catalog, load_catalog
-import pyarrow as pa
-from pathlib import Path
-import datafusion
+from pyiceberg_core.datafusion import IcebergDataFusionTable
 
 assert (
     datafusion.__version__ >= "45"
@@ -40,10 +41,8 @@ def warehouse(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def catalog(warehouse: Path) -> Catalog:
     catalog = load_catalog(
         "default",
-        **{
-            "uri": f"sqlite:///{warehouse}/pyiceberg_catalog.db",
-            "warehouse": f"file://{warehouse}",
-        },
+        uri=f"sqlite:///{warehouse}/pyiceberg_catalog.db",
+        warehouse=f"file://{warehouse}",
     )
     return catalog
 
