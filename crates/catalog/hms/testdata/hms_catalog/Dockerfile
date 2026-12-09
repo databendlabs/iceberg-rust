@@ -20,6 +20,11 @@ ENV HADOOP_VERSION=3.1.0
 
 USER root
 
+# Debian 11 (bullseye) moved to archive.debian.org.
+RUN sed -i -e 's|http://deb.debian.org|http://archive.debian.org|g' \
+    -e 's|http://security.debian.org|http://archive.debian.org|g' \
+    /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true
+
 RUN apt-get update -qq && apt-get -qq -y install curl && \
     curl https://repo1.maven.org/maven2/org/apache/hadoop/hadoop-aws/${HADOOP_VERSION}/hadoop-aws-${HADOOP_VERSION}.jar -Lo /opt/hive/lib/hadoop-aws-${HADOOP_VERSION}.jar && \
     curl https://repo1.maven.org/maven2/com/amazonaws/aws-java-sdk-bundle/1.11.271/aws-java-sdk-bundle-1.11.271.jar -Lo /opt/hive/lib/aws-java-sdk-bundle-1.11.271.jar && \

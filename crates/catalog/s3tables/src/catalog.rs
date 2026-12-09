@@ -902,9 +902,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_builder_with_client_ok() {
-        use aws_config::BehaviorVersion;
-
-        let sdk_config = aws_config::defaults(BehaviorVersion::latest()).load().await;
+        // The SDK's default HTTPS client is off; use the crate's client.
+        let sdk_config = crate::utils::create_sdk_config(&HashMap::new(), None).await;
         let client = aws_sdk_s3tables::Client::new(&sdk_config);
 
         let builder = S3TablesCatalogBuilder::default().with_client(client);

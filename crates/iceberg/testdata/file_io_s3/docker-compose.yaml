@@ -17,14 +17,31 @@
 
 services:
   minio:
-    image: minio/minio:RELEASE.2024-02-26T09-33-48Z
+    image: rustfs/rustfs:1.0.3
+    environment:
+      - RUSTFS_ACCESS_KEY=admin
+      - RUSTFS_SECRET_KEY=password
+      - RUSTFS_CONSOLE_ENABLE=false
+      - RUSTFS_SERVER_DOMAINS=minio
     expose:
       - 9000
-      - 9001
-    environment:
-      MINIO_ROOT_USER: 'admin'
-      MINIO_ROOT_PASSWORD: 'password'
-      MINIO_ADDRESS: ':9000'
-      MINIO_CONSOLE_ADDRESS: ':9001'
-    entrypoint: sh
-    command: -c 'mkdir -p /data/bucket1 && /usr/bin/minio server /data'
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Creates the test buckets, then reports healthy so that `docker compose up
+  # --wait` returns only after they exist.
+  mc:
+    depends_on:
+      minio:
+        condition: service_healthy
+    image: rustfs/rustfs:1.0.3
+    entrypoint: >
+      /bin/sh -c "until (curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 -u admin:password -X PUT http://minio:9000/bucket1) do echo '...waiting...' && sleep 1; done; touch /tmp/ready; tail -f /dev/null"
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/ready"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
