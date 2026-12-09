@@ -15,6 +15,11 @@
 
 FROM python:3.9-bullseye
 
+# Debian 11 (bullseye) moved to archive.debian.org.
+RUN sed -i -e 's|http://deb.debian.org|http://archive.debian.org|g' \
+    -e 's|http://security.debian.org|http://archive.debian.org|g' \
+    /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true
+
 RUN apt-get -qq update && \
     apt-get -qq install -y --no-install-recommends sudo curl openjdk-11-jdk && \
     apt-get -qq clean && \
