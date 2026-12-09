@@ -38,28 +38,37 @@ services:
       - 8181
 
   minio:
-    image: minio/minio:RELEASE.2025-05-24T17-08-30Z
+    image: rustfs/rustfs:1.0.3
     environment:
-      - MINIO_ROOT_USER=admin
-      - MINIO_ROOT_PASSWORD=password
-      - MINIO_DOMAIN=minio
-    hostname: icebergdata.minio
+      - RUSTFS_ACCESS_KEY=admin
+      - RUSTFS_SECRET_KEY=password
+      - RUSTFS_CONSOLE_ENABLE=false
+      - RUSTFS_SERVER_DOMAINS=minio
     networks:
       rest_bridge:
+        aliases:
+          - icebergdata.minio
     expose:
-      - 9001
       - 9000
-    command: ["server", "/data", "--console-address", ":9001"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
+  # Creates the test buckets, then reports healthy so that `docker compose up
+  # --wait` returns only after they exist.
   mc:
     depends_on:
-      - minio
-    image: minio/mc:RELEASE.2025-05-21T01-59-54Z
-    environment:
-      - AWS_ACCESS_KEY_ID=admin
-      - AWS_SECRET_ACCESS_KEY=password
-      - AWS_REGION=us-east-1
+      minio:
+        condition: service_healthy
+    image: rustfs/rustfs:1.0.3
     entrypoint: >
-      /bin/sh -c " until (/usr/bin/mc alias set minio http://minio:9000 admin password) do echo '...waiting...' && sleep 1; done; /usr/bin/mc rm -r --force minio/icebergdata; /usr/bin/mc mb minio/icebergdata; /usr/bin/mc policy set public minio/icebergdata; tail -f /dev/null "
+      /bin/sh -c "until (curl -fsS --aws-sigv4 aws:amz:us-east-1:s3 -u admin:password -X PUT http://minio:9000/icebergdata) do echo '...waiting...' && sleep 1; done; touch /tmp/ready; tail -f /dev/null"
     networks:
       rest_bridge:
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/ready"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
