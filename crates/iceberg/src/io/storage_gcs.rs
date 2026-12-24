@@ -17,9 +17,13 @@
 //! Google Cloud Storage properties
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use opendal::Operator;
+use async_trait::async_trait;
 use opendal::services::GcsConfig;
+use opendal::{Configurator, Operator};
+pub use reqsign::{GoogleToken, GoogleTokenLoad};
+use reqwest::Client;
 use url::Url;
 
 use crate::io::is_truthy;
@@ -91,7 +95,11 @@ pub(crate) fn gcs_config_parse(mut m: HashMap<String, String>) -> Result<GcsConf
 }
 
 /// Build a new OpenDAL [`Operator`] based on a provided [`GcsConfig`].
-pub(crate) fn gcs_config_build(cfg: &GcsConfig, path: &str) -> Result<Operator> {
+pub(crate) fn gcs_config_build(
+    cfg: &GcsConfig,
+    token_loader: &Option<CustomGcsTokenLoader>,
+    path: &str,
+) -> Result<Operator> {
     let url = Url::parse(path)?;
     let bucket = url.host_str().ok_or_else(|| {
         Error::new(
@@ -102,5 +110,36 @@ pub(crate) fn gcs_config_build(cfg: &GcsConfig, path: &str) -> Result<Operator> 
 
     let mut cfg = cfg.clone();
     cfg.bucket = bucket.to_string();
-    Ok(Operator::from_config(cfg)?.finish())
+    // OpenDAL uses a static token before trying the token loader.
+    if token_loader.is_some() {
+        cfg.token = None;
+    }
+    let mut builder = cfg.into_builder();
+    if let Some(loader) = token_loader {
+        builder = builder.customized_token_loader(loader.clone().into_opendal_loader());
+    }
+    Ok(Operator::new(builder)?.finish())
+}
+
+/// Custom GCS token loader installed as a `FileIOBuilder` extension.
+#[derive(Clone, Debug)]
+pub struct CustomGcsTokenLoader(Arc<dyn GoogleTokenLoad>);
+
+impl CustomGcsTokenLoader {
+    /// Create a loader from a source of GCS tokens.
+    pub fn new(loader: Arc<dyn GoogleTokenLoad>) -> Self {
+        Self(loader)
+    }
+
+    /// Convert this loader into an OpenDAL-compatible token loader.
+    pub fn into_opendal_loader(self) -> Box<dyn GoogleTokenLoad> {
+        Box::new(self)
+    }
+}
+
+#[async_trait]
+impl GoogleTokenLoad for CustomGcsTokenLoader {
+    async fn load(&self, client: Client) -> anyhow::Result<Option<GoogleToken>> {
+        self.0.load(client).await
+    }
 }

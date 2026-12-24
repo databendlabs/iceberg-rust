@@ -39,6 +39,8 @@ use super::AzureStorageScheme;
 use super::FileIOBuilder;
 #[cfg(feature = "storage-s3")]
 use crate::io::CustomAwsCredentialLoader;
+#[cfg(feature = "storage-gcs")]
+use crate::io::CustomGcsTokenLoader;
 use crate::{Error, ErrorKind};
 
 /// The storage carries all supported storage services in iceberg
@@ -58,7 +60,10 @@ pub(crate) enum Storage {
         customized_credential_load: Option<CustomAwsCredentialLoader>,
     },
     #[cfg(feature = "storage-gcs")]
-    Gcs { config: Arc<GcsConfig> },
+    Gcs {
+        config: Arc<GcsConfig>,
+        token_loader: Option<CustomGcsTokenLoader>,
+    },
     #[cfg(feature = "storage-oss")]
     Oss { config: Arc<OssConfig> },
     /// Expects paths of the form
@@ -96,6 +101,9 @@ impl Storage {
             #[cfg(feature = "storage-gcs")]
             Scheme::Gcs => Ok(Self::Gcs {
                 config: super::gcs_config_parse(props)?.into(),
+                token_loader: extensions
+                    .get::<CustomGcsTokenLoader>()
+                    .map(Arc::unwrap_or_clone),
             }),
             #[cfg(feature = "storage-oss")]
             Scheme::Oss => Ok(Self::Oss {
@@ -175,8 +183,11 @@ impl Storage {
                 }
             }
             #[cfg(feature = "storage-gcs")]
-            Storage::Gcs { config } => {
-                let operator = super::gcs_config_build(config, path)?;
+            Storage::Gcs {
+                config,
+                token_loader,
+            } => {
+                let operator = super::gcs_config_build(config, token_loader, path)?;
                 let prefix = format!("gs://{}/", operator.info().name());
                 if path.starts_with(&prefix) {
                     Ok((operator, &path[prefix.len()..]))

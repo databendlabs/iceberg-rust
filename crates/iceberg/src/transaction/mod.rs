@@ -585,5 +585,11 @@ mod test_row_lineage {
         assert_eq!(manifest_list.entries().len(), 2);
         let manifest_file = &manifest_list.entries()[1];
         assert_eq!(manifest_file.first_row_id, Some(30));
+
+        let snapshot = table.metadata().current_snapshot().unwrap();
+        let summary = &snapshot.summary().additional_properties;
+        assert_eq!(summary.get("total-records").unwrap(), "58");
+        assert_eq!(summary.get("total-data-files").unwrap(), "3");
+        assert_eq!(summary.get("total-files-size").unwrap(), "300");
     }
 }
